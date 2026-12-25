@@ -72,7 +72,7 @@ func CalculatePodsRequestedUsage(pods []*v1.Pod) (PodRequestedUsage, error) {
 }
 
 // FilterPodsByNode returns the list of pods that are scheduled to a node contained
-// in the provided list, optionally included unscheduled pods
+// in the provided list, optionally including unscheduled pods
 func FilterPodsByNode(pods []*v1.Pod, nodes []*v1.Node, includeUnscheduled bool) []*v1.Pod {
 	nodesMap := make(map[string]struct{})
 	for _, n := range nodes {

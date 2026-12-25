@@ -55,7 +55,7 @@ func (l *scaleLock) unlock() {
 	}
 }
 
-// timeUntilMinimumUnlock returns the the time until the minimum unlock
+// timeUntilMinimumUnlock returns the time until the minimum unlock
 func (l *scaleLock) timeUntilMinimumUnlock() time.Duration {
 	return time.Until(l.lockTime.Add(l.minimumLockDuration))
 }
