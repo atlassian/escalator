@@ -42,7 +42,7 @@ func (c *Controller) ScaleUp(opts scaleOpts) (int, error) {
 	return untainted + added, nil
 }
 
-// Calulates how many new nodes need to be created
+// Calculates how many new nodes need to be created
 func (c *Controller) calculateNodesToAdd(nodesToAdd int64, TargetSize int64, MaxNodes int64) int64 {
 	// Clamp it to the max if exceeding max target size
 	if TargetSize+nodesToAdd > MaxNodes {
@@ -155,7 +155,7 @@ func (c *Controller) untaintNewestN(nodes []*v1.Node, nodeGroup *NodeGroupState,
 		if len(untaintedIndices) >= n {
 			break
 		}
-		// only actually taint in dry mode
+		// only actually untaint when not in dry mode
 		if !c.dryMode(nodeGroup) {
 			if _, tainted := k8s.GetToBeRemovedTaint(bundle.node); tainted {
 				log.WithField("drymode", c.dryMode(nodeGroup)).Infof("Untainting node %v", bundle.node.Name)

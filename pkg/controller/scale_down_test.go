@@ -520,7 +520,7 @@ func TestController_TryRemoveTaintedNodes(t *testing.T) {
 	taintedIndex := c.taintOldestN(nodes, nodeGroupsState[testNodeGroup.ID()], 2)
 	assert.Equal(t, len(taintedIndex), 2)
 
-	// add the untainted the the untainted list
+	// add the untainted to the untainted list
 	taintedNodes := []*v1.Node{nodes[taintedIndex[0]], nodes[taintedIndex[1]]}
 	var untaintedNodes []*v1.Node
 	for i, n := range nodes {

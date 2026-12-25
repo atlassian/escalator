@@ -114,7 +114,7 @@ func GetToBeRemovedTime(node *apiv1.Node) (*time.Time, error) {
 	return nil, nil
 }
 
-// DeleteToBeRemovedTaint removes the ToBeRemovedByAutoscaler taint fromt the node if it exists
+// DeleteToBeRemovedTaint removes the ToBeRemovedByAutoscaler taint from the node if it exists
 // returns the latest successful update of the node
 func DeleteToBeRemovedTaint(node *apiv1.Node, client kubernetes.Interface) (*apiv1.Node, error) {
 	// fetch the latest version of the node to avoid conflict
