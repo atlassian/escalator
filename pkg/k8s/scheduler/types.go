@@ -54,22 +54,6 @@ func (r *Resource) IsEmpty() bool {
 	return r.MilliCPU == 0 && r.Memory == 0
 }
 
-// SetMaxResource compares with ResourceList and takes max value for each Resource.
-func (r *Resource) SetMaxResource(rl v1.ResourceList) {
-	if r == nil {
-		return
-	}
-
-	for rName, rQuantity := range rl {
-		switch rName {
-		case v1.ResourceMemory:
-			r.Memory = max(r.Memory, rQuantity.Value())
-		case v1.ResourceCPU:
-			r.MilliCPU = max(r.MilliCPU, rQuantity.MilliValue())
-		}
-	}
-}
-
 // ComputePodResourceRequest returns a framework.Resource that covers the largest
 // width in each resource dimension. Because init-containers run sequentially, we collect
 // the max in each dimension iteratively. In contrast, we sum the resource vectors for
@@ -104,10 +88,24 @@ func ComputePodResourceRequest(pod *v1.Pod) *Resource {
 		resource.Add(container.Resources.Requests)
 	}
 
-	// take max_resource(sum_pod, any_init_container)
+	// Sidecars (init containers with restartPolicy Always) keep running, so they
+	// add to the containers. Each other init container runs together with the
+	// sidecars declared before it: take max(running, any_init_step).
+	sidecars := &Resource{}
+	initPeak := &Resource{}
 	for _, container := range pod.Spec.InitContainers {
-		resource.SetMaxResource(container.Resources.Requests)
+		if container.RestartPolicy != nil && *container.RestartPolicy == v1.ContainerRestartPolicyAlways {
+			resource.Add(container.Resources.Requests)
+			sidecars.Add(container.Resources.Requests)
+			continue
+		}
+		step := *sidecars
+		step.Add(container.Resources.Requests)
+		initPeak.MilliCPU = max(initPeak.MilliCPU, step.MilliCPU)
+		initPeak.Memory = max(initPeak.Memory, step.Memory)
 	}
+	resource.MilliCPU = max(resource.MilliCPU, initPeak.MilliCPU)
+	resource.Memory = max(resource.Memory, initPeak.Memory)
 
 	// If Overhead is being utilized, add to the total requests for the pod
 	if pod.Spec.Overhead != nil {
