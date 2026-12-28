@@ -10,6 +10,7 @@ import (
 
 	"github.com/atlassian/escalator/pkg/k8s"
 	"github.com/atlassian/escalator/pkg/test"
+	clock "github.com/stephanos/clock"
 	"github.com/stretchr/testify/assert"
 	v1 "k8s.io/api/core/v1"
 )
@@ -721,6 +722,53 @@ func TestController_TryRemoveTaintedNodes(t *testing.T) {
 				assert.NoError(t, err)
 			}
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestTryRemoveTaintedNodesHardDeleteGracePeriod(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		hardDeleteGracePeriod string
+		taintedFor            time.Duration
+		hasPod                bool
+		wantRemoved           int
+	}{
+		{"keep occupied node with hard deletion disabled", "0", time.Hour, true, 0},
+		{"keep empty node during soft grace period", "0", 0, false, 0},
+		{"delete empty node after soft grace period", "0", time.Hour, false, -1},
+		{"delete occupied node after a positive hard grace period", "10m", time.Hour, true, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			node := test.BuildTestNode(test.NodeOpts{Name: "stateful-node", CPU: 1000, Mem: 1000})
+			node.Spec.Taints = []v1.Taint{{
+				Key: k8s.ToBeRemovedByAutoscalerKey, Effect: v1.TaintEffectNoSchedule,
+				Value: strconv.FormatInt(clock.Now().Add(-tc.taintedFor).Unix(), 10),
+			}}
+			nodes := []*v1.Node{node}
+			var pods []*v1.Pod
+			if tc.hasPod {
+				pods = append(pods, test.BuildTestPod(test.PodOpts{
+					Name: "stateful-0", NodeName: node.Name, Running: true, Phase: v1.PodRunning,
+				}))
+			}
+			options := NodeGroupOptions{
+				Name: "default", CloudProviderGroupName: "default",
+				SoftDeleteGracePeriod: "1m", HardDeleteGracePeriod: tc.hardDeleteGracePeriod,
+			}
+			client, _, err := buildTestClient(nodes, pods, []NodeGroupOptions{options}, ListerOptions{})
+			require.NoError(t, err)
+			cloud := test.NewCloudProvider(1)
+			group := test.NewNodeGroup("default", "default", 0, 1, 1)
+			cloud.RegisterNodeGroup(group)
+			controller := &Controller{Client: client, cloudProvider: cloud}
+			state := &NodeGroupState{Opts: options, NodeInfoMap: k8s.CreateNodeNameToInfoMap(pods, nodes)}
+
+			removed, err := controller.TryRemoveTaintedNodes(scaleOpts{taintedNodes: nodes, nodeGroup: state}, true)
+
+			require.NoError(t, err)
+			require.Equal(t, tc.wantRemoved, removed)
+			require.EqualValues(t, 1+tc.wantRemoved, group.TargetSize())
 		})
 	}
 }

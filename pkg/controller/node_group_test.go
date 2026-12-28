@@ -626,6 +626,43 @@ func TestValidateNodeGroup(t *testing.T) {
 	}
 }
 
+func TestValidateHardDeleteGracePeriod(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		valid bool
+	}{
+		{"0", true},
+		{"0s", true},
+		{"10m", true},
+		{"1m", false},
+		{"30s", false},
+		{"-1m", false},
+		{"invalid", false},
+		{"", false},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			options := NodeGroupOptions{
+				Name:                               "default",
+				LabelKey:                           "group",
+				LabelValue:                         "default",
+				CloudProviderGroupName:             "default",
+				TaintLowerCapacityThresholdPercent: 20,
+				TaintUpperCapacityThresholdPercent: 40,
+				ScaleUpThresholdPercent:            70,
+				ScaleUpCoolDownPeriod:              "1m",
+				SoftDeleteGracePeriod:              "1m",
+				HardDeleteGracePeriod:              tc.value,
+			}
+			errs := ValidateNodeGroup(options)
+			if tc.valid {
+				assert.Empty(t, errs)
+			} else {
+				assert.NotEmpty(t, errs)
+			}
+		})
+	}
+}
+
 func TestNodeGroupOptions_autoDiscoverMinMaxNodeOptions(t *testing.T) {
 	options := NodeGroupOptions{MinNodes: 1, MaxNodes: 6}
 	assert.False(t, options.autoDiscoverMinMaxNodeOptions())

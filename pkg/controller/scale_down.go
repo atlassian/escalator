@@ -67,11 +67,12 @@ func (c *Controller) TryRemoveForceTaintedNodes(opts scaleOpts) (int, error) {
 	return TryDeleteNodes(c, opts, toBeDeleted)
 }
 
-// TryRemoveTaintedNodes attempts to remove nodes are
-// * tainted and empty
-// * have passed their grace period
+// TryRemoveTaintedNodes removes tainted nodes that are empty after the soft grace
+// period or have passed an enabled hard grace period.
 func (c *Controller) TryRemoveTaintedNodes(opts scaleOpts, healthyNodesAllowedToBeRemoved bool) (int, error) {
 	var toBeDeleted []*v1.Node
+	softDeleteGracePeriod := opts.nodeGroup.Opts.SoftDeleteGracePeriodDuration()
+	hardDeleteGracePeriod := opts.nodeGroup.Opts.HardDeleteGracePeriodDuration()
 	for _, candidate := range opts.taintedNodes {
 		if opts.nodeGroup.Opts.UnhealthyNodeGracePeriodDuration() > 0 {
 			// If healthy nodes should not be removed and the node is healthy
@@ -90,17 +91,16 @@ func (c *Controller) TryRemoveTaintedNodes(opts scaleOpts, healthyNodesAllowedTo
 			continue
 		}
 
-		// if the time the node was tainted is larger than the hard period then it is deleted no matter what
-		// if the soft time is passed and the node is empty (excluding daemonsets) then it can be deleted
 		taintedTime, err := k8s.GetToBeRemovedTime(candidate)
 		if err != nil || taintedTime == nil {
 			log.WithError(err).Errorf("unable to get tainted time from node %v. Ignore if running in drymode", candidate.Name)
 			continue
 		}
 
-		now := time.Now()
-		if now.Sub(*taintedTime) > opts.nodeGroup.Opts.SoftDeleteGracePeriodDuration() {
-			if k8s.NodeEmpty(candidate, opts.nodeGroup.NodeInfoMap) || now.Sub(*taintedTime) > opts.nodeGroup.Opts.HardDeleteGracePeriodDuration() {
+		taintedFor := time.Now().Sub(*taintedTime)
+		if taintedFor > softDeleteGracePeriod {
+			hardDeleteDue := hardDeleteGracePeriod > 0 && taintedFor > hardDeleteGracePeriod
+			if k8s.NodeEmpty(candidate, opts.nodeGroup.NodeInfoMap) || hardDeleteDue {
 				drymode := c.dryMode(opts.nodeGroup)
 				log.WithField("drymode", drymode).WithField("nodegroup", opts.nodeGroup.Opts.Name).Infof("Node %v, %v ready to be deleted", candidate.Name, candidate.Spec.ProviderID)
 				if !drymode {
@@ -114,16 +114,18 @@ func (c *Controller) TryRemoveTaintedNodes(opts scaleOpts, healthyNodesAllowedTo
 				} else {
 					podsRemainingMessage = "unknown number of pods remaining"
 				}
-				log.Debugf("node %v not ready for deletion (%s). Hard delete time remaining %v",
-					candidate.Name,
-					podsRemainingMessage,
-					opts.nodeGroup.Opts.HardDeleteGracePeriodDuration()-now.Sub(*taintedTime),
-				)
+				if hardDeleteGracePeriod > 0 {
+					log.Debugf("node %v not ready for deletion (%s). Hard delete time remaining %v",
+						candidate.Name, podsRemainingMessage, hardDeleteGracePeriod-taintedFor)
+				} else {
+					log.Debugf("node %v not ready for deletion (%s). Hard deletion is disabled",
+						candidate.Name, podsRemainingMessage)
+				}
 			}
 		} else {
 			log.Debugf("node %v not ready for deletion yet. Time remaining %v",
 				candidate.Name,
-				opts.nodeGroup.Opts.SoftDeleteGracePeriodDuration()-now.Sub(*taintedTime),
+				softDeleteGracePeriod-taintedFor,
 			)
 		}
 	}

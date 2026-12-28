@@ -137,8 +137,11 @@ func ValidateNodeGroup(nodegroup NodeGroupOptions) []error {
 	checkThat(len(nodegroup.HardDeleteGracePeriod) > 0, "hard_delete_grace_period must not be empty")
 
 	checkThat(nodegroup.SoftDeleteGracePeriodDuration() > 0, "soft_delete_grace_period failed to parse into a time.Duration. check your formatting.")
-	checkThat(nodegroup.HardDeleteGracePeriodDuration() > 0, "hard_delete_grace_period failed to parse into a time.Duration. check your formatting.")
-	checkThat(nodegroup.SoftDeleteGracePeriodDuration() < nodegroup.HardDeleteGracePeriodDuration(), "soft_delete_grace_period must be less than hard_delete_grace_period")
+	hardDeleteGracePeriod, err := time.ParseDuration(nodegroup.HardDeleteGracePeriod)
+	checkThat(err == nil && hardDeleteGracePeriod >= 0, "hard_delete_grace_period must be zero or a positive duration")
+	if hardDeleteGracePeriod > 0 {
+		checkThat(nodegroup.SoftDeleteGracePeriodDuration() < hardDeleteGracePeriod, "soft_delete_grace_period must be less than hard_delete_grace_period")
+	}
 
 	checkThat(len(nodegroup.ScaleUpCoolDownPeriod) > 0, "scale_up_cool_down_period must not be empty")
 	checkThat(nodegroup.ScaleUpCoolDownPeriodDuration() > 0, "soft_delete_grace_period failed to parse into a time.Duration. check your formatting.")
