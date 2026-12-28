@@ -243,8 +243,9 @@ the time until Escalator can try to terminate the node. During the time period a
 before `hard_delete_grace_period`, Escalator will only terminate the node if it is considered empty. A node is
 considered empty if it doesn't have any sacred pods running on it. Daemonsets are filtered out of this check.
 
-If `hard_delete_grace_period` is reached, the node will be terminated regardless, even if there are sacred pods 
-running on it.
+After a positive `hard_delete_grace_period` elapses, Escalator can terminate the node even if it still runs pods.
+Set `hard_delete_grace_period: "0"` for node groups that must wait until their workloads finish. The
+`soft_delete_grace_period` still applies, and the node must be empty before normal scale-down can terminate it.
 
 Take consideration when setting `soft_delete_grace_period`, as a low value will mean the node is terminated as soon as
 possible, but if there is a sudden spike in pods there may not be an available pool of tainted nodes to untaint.
